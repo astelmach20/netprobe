@@ -18,7 +18,6 @@ import ctypes
 import functools
 import http.client
 import ipaddress
-import json
 import math
 import os
 import plistlib
@@ -37,6 +36,8 @@ import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+
+import jiter
 
 DATA_DIR = os.path.join(os.path.expanduser('~'), '.netprobe')
 DB_PATH = os.path.join(DATA_DIR, 'netprobe.db')
@@ -425,7 +426,7 @@ def curl_timings(host):
     """DNS, TCP, TLS and first-byte times for a real HTTPS request, in ms."""
     out = run(['curl', '-s', '-o', os.devnull, '--max-time', '10', '-w', '%{json}', f'https://{host}/'], timeout=15)
     try:
-        d = json.loads(out)
+        d = jiter.from_json(out.encode('utf-8'))
     except ValueError:
         return None
     if not d.get('http_code'):
@@ -443,8 +444,8 @@ def curl_timings(host):
 def load_config():
     cfg = {'destinations': DEFAULT_DESTINATIONS}
     try:
-        with open(CONFIG_PATH) as f:
-            cfg.update(json.load(f))
+        with open(CONFIG_PATH, 'rb') as f:
+            cfg.update(jiter.from_json(f.read()))
     except FileNotFoundError:
         pass
     except ValueError as e:
@@ -1791,7 +1792,7 @@ def agent_python():
     path = shutil.which('python3')
     if path:
         try:
-            if not subprocess.run([path, '-c', 'import sys; sys.exit(sys.version_info < (3, 10))'],
+            if not subprocess.run([path, '-c', 'import sys, jiter; sys.exit(sys.version_info < (3, 11))'],
                                   capture_output=True, timeout=10).returncode:
                 return path
         except (OSError, subprocess.TimeoutExpired):
